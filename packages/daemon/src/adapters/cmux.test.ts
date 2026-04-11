@@ -31,7 +31,6 @@ describe('CmuxAdapter', () => {
       expect(mockExeca).toHaveBeenCalledWith(
         expect.stringContaining('cmux'),
         ['ping'],
-        expect.objectContaining({ env: expect.any(Object) }),
       )
     })
 
@@ -124,7 +123,6 @@ describe('CmuxAdapter', () => {
       expect(mockExeca).toHaveBeenCalledWith(
         expect.stringContaining('cmux'),
         ['capture-pane', '--surface', 'surface:5', '--lines', '30'],
-        expect.any(Object),
       )
     })
 
@@ -134,7 +132,6 @@ describe('CmuxAdapter', () => {
       expect(mockExeca).toHaveBeenCalledWith(
         expect.stringContaining('cmux'),
         ['capture-pane', '--surface', 'surface:5', '--lines', '50'],
-        expect.any(Object),
       )
     })
 
@@ -144,7 +141,6 @@ describe('CmuxAdapter', () => {
       expect(mockExeca).toHaveBeenCalledWith(
         expect.stringContaining('cmux'),
         ['capture-pane', '--surface', 'surface:3', '--lines', '50'],
-        expect.any(Object),
       )
     })
 
@@ -154,7 +150,6 @@ describe('CmuxAdapter', () => {
       expect(mockExeca).toHaveBeenCalledWith(
         expect.stringContaining('cmux'),
         ['capture-pane', '--surface', 'surface:7', '--lines', '50'],
-        expect.any(Object),
       )
     })
   })
@@ -171,12 +166,10 @@ describe('CmuxAdapter', () => {
       expect(mockExeca).toHaveBeenCalledWith(
         expect.stringContaining('cmux'),
         ['send', '--surface', 'surface:5', 'echo hello'],
-        expect.any(Object),
       )
       expect(mockExeca).toHaveBeenCalledWith(
         expect.stringContaining('cmux'),
         ['send-key', '--surface', 'surface:5', 'enter'],
-        expect.any(Object),
       )
     })
   })
@@ -204,7 +197,6 @@ describe('CmuxAdapter', () => {
         expect(mockExeca).toHaveBeenCalledWith(
           expect.stringContaining('cmux'),
           ['send-key', '--surface', 'surface:5', expected],
-          expect.any(Object),
         )
       }
     })
@@ -215,14 +207,14 @@ describe('CmuxAdapter', () => {
       expect(mockExeca).toHaveBeenCalledWith(
         expect.stringContaining('cmux'),
         ['send-key', '--surface', 'surface:5', 'f5'],
-        expect.any(Object),
       )
     })
   })
 
   describe('createSession', () => {
-    it('creates workspace and returns session', async () => {
-      mockOutput('') // new-workspace
+    it('creates workspace, renames it, and returns session', async () => {
+      mockOutput('OK ABC-123') // new-workspace returns UUID
+      mockOutput('') // rename-workspace
       // listSessions call chain
       mockOutput('* workspace:3  my-new')
       mockOutput('  surface:10  terminal  "bash"')
@@ -230,27 +222,57 @@ describe('CmuxAdapter', () => {
       const session = await adapter.createSession('my-new')
       expect(mockExeca).toHaveBeenCalledWith(
         expect.stringContaining('cmux'),
-        ['new-workspace', '--name', 'my-new'],
-        expect.any(Object),
+        ['new-workspace'],
+      )
+      expect(mockExeca).toHaveBeenCalledWith(
+        expect.stringContaining('cmux'),
+        ['rename-workspace', '--workspace', 'ABC-123', 'my-new'],
       )
       expect(session.name).toBe('my-new')
     })
 
-    it('passes --cwd and --command flags', async () => {
-      mockOutput('')
+    it('passes cwd via --command with cd, and combines with command', async () => {
+      mockOutput('OK DEF-456')
+      mockOutput('') // rename
       mockOutput('* workspace:3  dev')
       mockOutput('  surface:10  terminal  "vim"')
 
       await adapter.createSession('dev', '/home/user', 'vim')
       expect(mockExeca).toHaveBeenCalledWith(
         expect.stringContaining('cmux'),
-        ['new-workspace', '--name', 'dev', '--cwd', '/home/user', '--command', 'vim'],
-        expect.any(Object),
+        ['new-workspace', '--command', 'cd /home/user && vim'],
+      )
+    })
+
+    it('passes cwd-only via --command with cd', async () => {
+      mockOutput('OK GHI-789')
+      mockOutput('') // rename
+      mockOutput('* workspace:3  proj')
+      mockOutput('  surface:10  terminal  "bash"')
+
+      await adapter.createSession('proj', '/home/user')
+      expect(mockExeca).toHaveBeenCalledWith(
+        expect.stringContaining('cmux'),
+        ['new-workspace', '--command', 'cd /home/user'],
+      )
+    })
+
+    it('passes command-only via --command', async () => {
+      mockOutput('OK JKL-012')
+      mockOutput('') // rename
+      mockOutput('* workspace:3  dev')
+      mockOutput('  surface:10  terminal  "vim"')
+
+      await adapter.createSession('dev', undefined, 'vim')
+      expect(mockExeca).toHaveBeenCalledWith(
+        expect.stringContaining('cmux'),
+        ['new-workspace', '--command', 'vim'],
       )
     })
 
     it('throws if created workspace not found after creation', async () => {
-      mockOutput('') // new-workspace
+      mockOutput('OK MNO-345') // new-workspace
+      mockOutput('') // rename
       mockOutput('* workspace:1  other') // listSessions — different name
       mockOutput('  surface:1  terminal  "bash"')
 
@@ -265,7 +287,6 @@ describe('CmuxAdapter', () => {
       expect(mockExeca).toHaveBeenCalledWith(
         expect.stringContaining('cmux'),
         ['workspace-action', '--action', 'rename', '--workspace', 'workspace:1', '--title', 'new-name'],
-        expect.any(Object),
       )
     })
   })
@@ -277,7 +298,6 @@ describe('CmuxAdapter', () => {
       expect(mockExeca).toHaveBeenCalledWith(
         expect.stringContaining('cmux'),
         ['close-workspace', '--workspace', 'workspace:1'],
-        expect.any(Object),
       )
     })
   })
@@ -289,7 +309,6 @@ describe('CmuxAdapter', () => {
       expect(mockExeca).toHaveBeenCalledWith(
         expect.stringContaining('cmux'),
         ['new-split', 'right', '--workspace', 'workspace:1', '--surface', 'surface:5'],
-        expect.any(Object),
       )
       expect(pane.id).toBe('cmux:workspace:1:surface:20')
       expect(pane.active).toBe(true)
@@ -302,6 +321,13 @@ describe('CmuxAdapter', () => {
     })
   })
 
+  describe('getPanePid', () => {
+    it('returns null (env-var fallback handled in claude-finder/resolver)', async () => {
+      const result = await adapter.getPanePid('cmux:workspace:1:surface:5')
+      expect(result).toBeNull()
+    })
+  })
+
   describe('selectPane', () => {
     it('calls focus-surface', async () => {
       mockOutput('')
@@ -309,7 +335,6 @@ describe('CmuxAdapter', () => {
       expect(mockExeca).toHaveBeenCalledWith(
         expect.stringContaining('cmux'),
         ['focus-surface', '--surface', 'surface:5'],
-        expect.any(Object),
       )
     })
 

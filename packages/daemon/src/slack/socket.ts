@@ -77,9 +77,22 @@ export function createSocketApp(opts: SocketAppOptions): { app: App; poster: Pos
           const keyNames = Object.keys(keyAliases)
           const name = entry.plugin?.displayName ?? 'Claude Code'
           const msg = keyNames.length
-            ? `*Keys for ${name}:*\n${keyNames.map(k => `• \`${k}\` → ${keyAliases[k]}`).join('\n')}\n\nType \`unwatch\` to stop.`
-            : 'No key aliases for this preset.'
-          await say({ text: msg })
+            ? `*Keys for ${name}:*\n${keyNames.map(k => `• \`${k}\` → ${keyAliases[k]}`).join('\n')}\n\nType \`screen\` to view the terminal, \`unwatch\` to stop.`
+            : 'No key aliases for this preset.\n\nType `screen` to view the terminal, `unwatch` to stop.'
+          await say({ text: msg, thread_ts: threadTs })
+          return
+        }
+
+        // Screen dump — show current terminal content
+        if (lower === 'screen') {
+          try {
+            const screen = await adapter.readPane(entry.paneId, 30)
+            const content = screen.trim() || '(empty screen)'
+            await say({ text: `\`\`\`\n${content}\n\`\`\``, thread_ts: threadTs })
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err)
+            await say({ text: `:x: Failed to read screen: ${msg}`, thread_ts: threadTs })
+          }
           return
         }
 
@@ -105,7 +118,7 @@ export function createSocketApp(opts: SocketAppOptions): { app: App; poster: Pos
           const state = readState()
           writeState({ ...state, watches: state.watches.filter(id => id !== entry.paneId) })
           const sid = entry.paneId.match(/:(\d+)$/)?.[1] ?? entry.paneId.match(/%(\d+)$/)?.[1] ?? entry.paneId
-          await say({ text: `:white_check_mark: Stopped watching \`${sid}\`` })
+          await say({ text: `:white_check_mark: Stopped watching \`${sid}\``, thread_ts: threadTs })
           return
         }
 
@@ -236,12 +249,8 @@ export function createSocketApp(opts: SocketAppOptions): { app: App; poster: Pos
       if (lastTwo[0] === 'choice' && /^\d+$/.test(lastTwo[1]!)) {
         const index = parseInt(lastTwo[1]!, 10)
         const target = parts.slice(1, -2).join(':')
-        // Navigate: send Down × index, then Enter to select
-        for (let i = 0; i < index; i++) {
-          await adapter.sendKey(target, 'Down')
-          await new Promise(r => setTimeout(r, 50))
-        }
-        await adapter.sendKey(target, 'Enter')
+        // Type the option number (1-based) to select it
+        await adapter.sendText(target, String(index + 1))
         const btnText = (action as { text?: { text?: string } }).text?.text ?? `Option ${index + 1}`
         label = `Selected: ${btnText}`
       } else {

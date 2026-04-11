@@ -11,7 +11,7 @@ mkdir -p "${WAITING_DIR}"
 INPUT=$(cat)
 
 # Extract session_id from JSON payload
-SESSION_ID=$(echo "$INPUT" | grep -o '"session_id":"[^"]*"' | head -1 | cut -d'"' -f4)
+SESSION_ID=$(echo "$INPUT" | sed -n 's/.*"session_id" *: *"\([^"]*\)".*/\1/p' | head -1)
 SESSION_ID="${SESSION_ID:-${CLAUDE_SESSION_ID:-$$}}"
 
 # Write full payload as JSON (monitor reads <sessionId>.json)

@@ -3,6 +3,7 @@ import { homedir } from 'os'
 import { join } from 'path'
 import { execa } from 'execa'
 import type { ITerminalAdapter } from '../adapters/interface.js'
+import { readCmuxEnvBatch, matchClaudePidToPane } from '../adapters/cmux-env.js'
 
 export interface ClaudePane {
   paneId: string
@@ -96,6 +97,33 @@ export async function findClaudePanes(adapter: ITerminalAdapter): Promise<Claude
       cwd,
       jsonlPath: jsonlExists ? jsonlPath : null,
     })
+  }
+
+  // Strategy 2: cmux env-var fallback when ancestor walk found nothing.
+  // cmux doesn't expose pane PIDs, so getPanePid returns null. Instead, read
+  // CMUX_SURFACE_ID from Claude processes and resolve via `cmux identify`.
+  if (results.length === 0 && claudeProcs.length > 0 && shellPidToEntry.size === 0) {
+    const envMap = await readCmuxEnvBatch(claudeProcs.map(p => p.pid))
+    for (const proc of claudeProcs) {
+      const match = await matchClaudePidToPane(proc.pid, envMap, paneEntries)
+      if (!match || matchedPaneIds.has(match.paneId)) continue
+
+      matchedPaneIds.add(match.paneId)
+      const cwd = await getProcessCwd(proc.pid)
+      const jsonlPath = cwd ? buildJsonlPath(cwd, proc.sessionId) : null
+      let jsonlExists = false
+      if (jsonlPath) {
+        try { await access(jsonlPath); jsonlExists = true } catch { /* not yet created */ }
+      }
+
+      results.push({
+        paneId: match.paneId,
+        sessionName: match.sessionName,
+        sessionId: proc.sessionId,
+        cwd,
+        jsonlPath: jsonlExists ? jsonlPath : null,
+      })
+    }
   }
 
   return results

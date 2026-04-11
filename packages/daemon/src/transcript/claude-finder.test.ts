@@ -6,8 +6,17 @@ vi.mock('execa', () => ({
   execa: vi.fn(),
 }))
 
+vi.mock('../adapters/cmux-env.js', () => ({
+  readCmuxEnvBatch: vi.fn().mockResolvedValue(new Map()),
+  matchClaudePidToPane: vi.fn().mockResolvedValue(null),
+}))
+
 import { execa } from 'execa'
 const mockExeca = vi.mocked(execa)
+
+import { readCmuxEnvBatch, matchClaudePidToPane } from '../adapters/cmux-env.js'
+const mockReadCmuxEnvBatch = vi.mocked(readCmuxEnvBatch)
+const mockMatchClaudePidToPane = vi.mocked(matchClaudePidToPane)
 
 function makeAdapter(sessions: Session[] = [], getPanePid?: (id: string) => Promise<number | null>): ITerminalAdapter {
   return {
@@ -133,14 +142,74 @@ describe('findClaudePanes', () => {
     expect(result[0]!.jsonlPath).toBeNull()
   })
 
-  it('returns null when getPanePid is not available', async () => {
+  it('falls back to cmux env-var strategy when getPanePid is not available', async () => {
+    const cmuxSession: Session = {
+      id: 'workspace:1',
+      name: 'my-project',
+      windows: [{
+        id: 'workspace:1',
+        name: 'my-project',
+        panes: [{
+          id: 'cmux:workspace:1:surface:5',
+          index: 0,
+          active: true,
+          command: 'zsh',
+          dimensions: { rows: 40, cols: 120 },
+        }],
+      }],
+    }
+    const adapter = makeAdapter([cmuxSession]) // no getPanePid
+
+    // ps output with a Claude process
+    mockExeca.mockResolvedValueOnce({
+      stdout: '  200  100 node claude --session-id aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+    } as never)
+
+    // Mock cmux env reading
+    const envMap = new Map([[200, { surfaceId: 'UUID-SURFACE', workspaceId: 'UUID-WORKSPACE' }]])
+    mockReadCmuxEnvBatch.mockResolvedValueOnce(envMap)
+    mockMatchClaudePidToPane.mockResolvedValueOnce({
+      paneId: 'cmux:workspace:1:surface:5',
+      sessionName: 'my-project',
+    })
+
+    // lsof for CWD
+    mockExeca.mockResolvedValueOnce({ stdout: 'p200\nn/home/user/project' } as never)
+
+    const result = await findClaudePanes(adapter)
+    expect(result).toHaveLength(1)
+    expect(result[0]!.paneId).toBe('cmux:workspace:1:surface:5')
+    expect(result[0]!.sessionName).toBe('my-project')
+    expect(result[0]!.sessionId).toBe('aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee')
+    expect(result[0]!.cwd).toBe('/home/user/project')
+    expect(mockReadCmuxEnvBatch).toHaveBeenCalledWith([200])
+  })
+
+  it('does not use env-var fallback when ancestor walk already matched', async () => {
+    const adapter = makeAdapter([mockSession], vi.fn().mockResolvedValue(100))
+    mockExeca.mockResolvedValueOnce({
+      stdout: [
+        '  100    1 /bin/zsh',
+        '  200  100 node claude --session-id aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+      ].join('\n'),
+    } as never)
+    mockExeca.mockResolvedValueOnce({ stdout: 'p200\nn/tmp' } as never)
+
+    await findClaudePanes(adapter)
+    // env-var batch should not be called since ancestor walk succeeded
+    expect(mockReadCmuxEnvBatch).not.toHaveBeenCalled()
+  })
+
+  it('handles env-var fallback failure gracefully', async () => {
     const adapter = makeAdapter([mockSession]) // no getPanePid
     mockExeca.mockResolvedValueOnce({
       stdout: '  200  100 node claude --session-id aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
     } as never)
 
+    // env reading returns nothing
+    mockReadCmuxEnvBatch.mockResolvedValueOnce(new Map())
+
     const result = await findClaudePanes(adapter)
-    // No shell PIDs known, so ancestor walk fails
     expect(result).toEqual([])
   })
 })

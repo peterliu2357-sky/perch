@@ -258,13 +258,14 @@ describe('TranscriptMonitor', () => {
 
     await monitor.tick('pane:8')
 
-    // Marker files should be cleaned up
+    // Waiting marker should be cleaned up; interactive marker should persist
+    // (interactive files are only cleaned up after buttons have been posted)
     let waitingExists = true
     let interactiveExists = true
     try { await accessFs(pathMod.join(waitingDir, `${sessionId}.json`)); } catch { waitingExists = false }
     try { await accessFs(pathMod.join(interactiveDir, `${sessionId}.json`)); } catch { interactiveExists = false }
     expect(waitingExists).toBe(false)
-    expect(interactiveExists).toBe(false)
+    expect(interactiveExists).toBe(true)
 
     monitor.dispose()
   })

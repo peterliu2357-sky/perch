@@ -334,7 +334,7 @@ describe('createSocketApp', () => {
       expect(adapter.sendKey).toHaveBeenCalledWith('tmux:dev:@0:%0', 'Enter')
     })
 
-    it('sends Down+Enter for choice actions', async () => {
+    it('types the option number for choice actions', async () => {
       const ack = vi.fn().mockResolvedValue(undefined)
       await actionCallback({
         action: {
@@ -345,12 +345,8 @@ describe('createSocketApp', () => {
         body: { message: { ts: '7.2' }, channel: { id: 'C0TEST' } },
       })
       expect(ack).toHaveBeenCalled()
-      // 2 Down keys for index 2
-      expect(adapter.sendKey).toHaveBeenCalledWith('tmux:dev:@0:%0', 'Down')
-      const downCalls = vi.mocked(adapter.sendKey).mock.calls.filter(c => c[1] === 'Down')
-      expect(downCalls).toHaveLength(2)
-      // Then Enter
-      expect(adapter.sendKey).toHaveBeenCalledWith('tmux:dev:@0:%0', 'Enter')
+      // Index 2 → types "3" (1-based)
+      expect(adapter.sendText).toHaveBeenCalledWith('tmux:dev:@0:%0', '3')
     })
   })
 })

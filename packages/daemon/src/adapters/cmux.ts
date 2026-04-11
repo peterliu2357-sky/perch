@@ -1,20 +1,12 @@
 import { execa } from 'execa'
-import { homedir } from 'os'
-import { join } from 'path'
 import type { ITerminalAdapter, Pane, Session, Window } from './interface.js'
 
 const CMUX_BIN =
   process.env.CMUX_BIN ??
   '/Applications/cmux.app/Contents/Resources/bin/cmux'
 
-const CMUX_SOCKET =
-  process.env.CMUX_SOCKET_PATH ??
-  join(homedir(), 'Library', 'Application Support', 'cmux', 'cmux.sock')
-
 function cmux(args: string[]) {
-  return execa(CMUX_BIN, args, {
-    env: { ...process.env, CMUX_SOCKET_PATH: CMUX_SOCKET },
-  })
+  return execa(CMUX_BIN, args)
 }
 
 // Map from plugin key names to cmux send-key names
@@ -118,10 +110,18 @@ export class CmuxAdapter implements ITerminalAdapter {
   }
 
   async createSession(name: string, cwd?: string, command?: string): Promise<Session> {
-    const args = ['new-workspace', '--name', name]
-    if (cwd) args.push('--cwd', cwd)
-    if (command) args.push('--command', command)
-    await cmux(args)
+    // cmux new-workspace only supports --command; use shell cd for cwd
+    const args = ['new-workspace']
+    const shellParts: string[] = []
+    if (cwd) shellParts.push(`cd ${cwd}`)
+    if (command) shellParts.push(command)
+    if (shellParts.length) args.push('--command', shellParts.join(' && '))
+
+    const { stdout } = await cmux(args)
+    // stdout is "OK <uuid>" — use the UUID to rename the workspace
+    const uuid = stdout.trim().replace(/^OK\s+/, '')
+    if (uuid) await cmux(['rename-workspace', '--workspace', uuid, name])
+
     const sessions = await this.listSessions()
     const session = sessions.find(s => s.name === name)
     if (!session) throw new Error(`Failed to find cmux workspace "${name}" after creation`)
@@ -161,38 +161,11 @@ export class CmuxAdapter implements ITerminalAdapter {
     })
   }
 
-  async getPanePid(paneId: string): Promise<number | null> {
-    try {
-      const { workspace, surface } = this._parsePaneId(paneId)
-      const tty = await this._getSurfaceTty(workspace || undefined, surface)
-      if (!tty) return null
-      // Find the login shell on this TTY — login shells have a leading '-' in argv[0]
-      const { stdout } = await execa('ps', ['-t', tty, '-o', 'pid=,args='])
-      for (const line of stdout.split('\n')) {
-        const parts = line.trim().split(/\s+/)
-        const pid = parseInt(parts[0]!, 10)
-        const args = parts[1] ?? ''
-        if (!isNaN(pid) && args.startsWith('-/')) return pid
-      }
-      return null
-    } catch {
-      return null
-    }
-  }
-
-  private async _getSurfaceTty(workspace: string | undefined, surface: string): Promise<string | null> {
-    try {
-      const args = ['tree']
-      if (workspace) args.push('--workspace', workspace)
-      else args.push('--all')
-      const { stdout } = await cmux(args)
-      // Line format: surface surface:5 [terminal] "title" tty=ttys001
-      const escaped = surface.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      const match = stdout.match(new RegExp(`${escaped}.*?tty=(\\S+)`))
-      return match?.[1] ?? null
-    } catch {
-      return null
-    }
+  async getPanePid(_paneId: string): Promise<number | null> {
+    // cmux does not expose pane shell PIDs via its CLI (the `tree` command was
+    // removed). Env-var-based matching in claude-finder.ts and resolver.ts
+    // handles Claude process discovery instead.
+    return null
   }
 
   private _parsePaneId(paneId: string): { workspace: string; surface: string } {

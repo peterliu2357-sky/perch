@@ -77,6 +77,16 @@ export function makeWatchHandlers(
       writeState({ ...state, watchThreads: { ...state.watchThreads, [paneId]: ts } })
     }
     await poster.postToThread(ts, `:white_check_mark: Started watching \`${shortId(paneId)}\``)
+
+    // Auto-post screen dump so the user immediately sees what the session is doing
+    try {
+      const screen = await adapter.readPane(paneId, 30)
+      if (screen.trim()) {
+        await poster.postToThread(ts, `\`\`\`\n${screen}\n\`\`\``)
+      }
+    } catch {
+      // Non-critical — don't fail the watch if screen read fails
+    }
   }
 
   const unwatch: CommandHandler = async (args, respond) => {

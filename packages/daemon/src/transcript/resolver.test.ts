@@ -18,4 +18,10 @@ describe('encodeCwdPath', () => {
     // ~/.claude/projects/-Users-mukulsharma-dev-perch/ is the real directory
     expect(encodeCwdPath('/Users/mukulsharma/dev/perch')).toBe('-Users-mukulsharma-dev-perch')
   })
+
+  it('encodes dots as dashes (matches Claude Code project dir encoding)', () => {
+    // /Users/jiaxinliu/.perch → -Users-jiaxinliu--perch (dot becomes dash)
+    expect(encodeCwdPath('/Users/jiaxinliu/.perch')).toBe('-Users-jiaxinliu--perch')
+    expect(encodeCwdPath('/Users/jiaxinliu/.claude')).toBe('-Users-jiaxinliu--claude')
+  })
 })

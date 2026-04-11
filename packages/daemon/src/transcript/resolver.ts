@@ -49,6 +49,31 @@ export async function resolveClaudeSession(
     }
   }
 
+  // cmux env-var fallback: when getPanePid couldn't narrow (returned null) and
+  // there are multiple candidates, use CMUX_SURFACE_ID to identify the right one.
+  if (candidates === claudeProcs && candidates.length > 1) {
+    const targetSurface = extractSurfaceRef(paneId)
+    if (targetSurface) {
+      try {
+        const { readCmuxEnvBatch, resolveCmuxRefs } = await import('../adapters/cmux-env.js')
+        const envMap = await readCmuxEnvBatch(candidates.map(c => c.pid))
+        const narrowed: ClaudeProcess[] = []
+        for (const proc of candidates) {
+          const env = envMap.get(proc.pid)
+          if (!env) continue
+          const refs = await resolveCmuxRefs(env.surfaceId, env.workspaceId)
+          if (refs && refs.surfaceRef === targetSurface) narrowed.push(proc)
+        }
+        if (narrowed.length > 0) {
+          candidates = narrowed
+          console.log(`[resolver] cmux env-var narrowing: ${narrowed.length} of ${claudeProcs.length} candidates match ${targetSurface}`)
+        }
+      } catch {
+        // cmux-env not available or failed — continue with all candidates
+      }
+    }
+  }
+
   // For each candidate, find the most recently modified JSONL in its project dir.
   // Claude Code may rotate session IDs internally, so we can't trust --session-id
   // from argv. Instead, pick the freshest .jsonl in the project directory.
@@ -87,7 +112,7 @@ export async function waitForClaudeSession(
 // ---- Helpers ---------------------------------------------------------------
 
 export function encodeCwdPath(cwd: string): string {
-  return cwd.replace(/\//g, '-')
+  return cwd.replace(/[/.]/g, '-')
 }
 
 function buildProjectDir(cwd: string): string {
@@ -218,6 +243,12 @@ function collectDescendants(root: number, tree: Map<number, number[]>): Set<numb
     }
   }
   return visited
+}
+
+/** Extract "surface:N" from a pane ID like "cmux:workspace:1:surface:5" */
+function extractSurfaceRef(paneId: string): string | null {
+  const match = paneId.match(/(surface:\d+)/)
+  return match?.[1] ?? null
 }
 
 function sleep(ms: number): Promise<void> {

@@ -8,7 +8,7 @@ INTERACTIVE_DIR="${HOME}/.config/perch/interactive"
 
 # Read stdin to extract session_id
 INPUT=$(cat)
-SESSION_ID=$(echo "$INPUT" | grep -o '"session_id":"[^"]*"' | head -1 | cut -d'"' -f4)
+SESSION_ID=$(echo "$INPUT" | sed -n 's/.*"session_id" *: *"\([^"]*\)".*/\1/p' | head -1)
 SESSION_ID="${SESSION_ID:-${CLAUDE_SESSION_ID:-$$}}"
 
 rm -f "${WAITING_DIR}/${SESSION_ID}.json"

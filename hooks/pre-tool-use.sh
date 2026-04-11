@@ -7,8 +7,8 @@
 # Read the full JSON payload from stdin
 INPUT=$(cat)
 
-# Extract tool_name
-TOOL_NAME=$(echo "$INPUT" | grep -o '"tool_name":"[^"]*"' | head -1 | cut -d'"' -f4)
+# Extract tool_name (handle JSON with or without spaces after colons)
+TOOL_NAME=$(echo "$INPUT" | sed -n 's/.*"tool_name" *: *"\([^"]*\)".*/\1/p' | head -1)
 
 # Only write for tools that actually require user interaction
 case "$TOOL_NAME" in
@@ -16,7 +16,7 @@ case "$TOOL_NAME" in
     INTERACTIVE_DIR="${HOME}/.config/perch/interactive"
     mkdir -p "${INTERACTIVE_DIR}"
 
-    SESSION_ID=$(echo "$INPUT" | grep -o '"session_id":"[^"]*"' | head -1 | cut -d'"' -f4)
+    SESSION_ID=$(echo "$INPUT" | sed -n 's/.*"session_id" *: *"\([^"]*\)".*/\1/p' | head -1)
     SESSION_ID="${SESSION_ID:-${CLAUDE_SESSION_ID:-unknown}}"
 
     echo "$INPUT" > "${INTERACTIVE_DIR}/${SESSION_ID}.json"

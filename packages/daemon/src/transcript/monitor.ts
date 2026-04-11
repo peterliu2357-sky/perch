@@ -541,7 +541,11 @@ export class TranscriptMonitor {
     const sessionId = this._sessionId(entry)
     if (!sessionId) return
     await unlink(join(WAITING_DIR, `${sessionId}.json`)).catch(() => {})
-    await unlink(join(INTERACTIVE_DIR, `${sessionId}.json`)).catch(() => {})
+    // Only clean up interactive file if buttons were already posted.
+    // Otherwise the hook just wrote the file and we haven't shown buttons yet.
+    if (entry.waitingNotified) {
+      await unlink(join(INTERACTIVE_DIR, `${sessionId}.json`)).catch(() => {})
+    }
   }
 
   /**
@@ -589,12 +593,30 @@ export class TranscriptMonitor {
         }
       }
 
-      // Interactive notification types that actually need user action
-      const INTERACTIVE_NOTIF_TYPES = new Set(['permission_prompt', 'idle_prompt', 'elicitation_dialog'])
+      // Handle notification-based interactive prompts (plan mode, permissions, etc.)
       const notifType = interactive.notification_type as string | undefined
-      if (notifType && !toolName && INTERACTIVE_NOTIF_TYPES.has(notifType)) {
+      const notifMessage = interactive.message as string | undefined
+
+      // Plan mode approval: permission_prompt from Notification hook
+      // (Claude Code sends plan approval through Notification, not PreToolUse)
+      if (notifType === 'permission_prompt' && !toolName) {
         try {
-          const msg = `:eyes: *Claude needs your attention*`
+          const msg = `:clipboard: *${notifMessage || 'Claude needs your approval for the plan'}*`
+          const { ts } = await entry.poster.postApprovalButtons(entry.threadTs, msg, paneId, [
+            { label: 'Approve', key: 'Enter', style: 'primary' },
+            { label: 'Reject', key: 'Escape', style: 'danger' },
+          ])
+          entry.approvalTs = ts
+          return true
+        } catch (err) {
+          console.error(`[transcript] plan approval prompt failed:`, err)
+        }
+      }
+
+      // Elicitation dialog: Claude is showing an interactive dialog
+      if (notifType === 'elicitation_dialog' && !toolName) {
+        try {
+          const msg = `:grey_question: *${notifMessage || 'Claude needs your input'}*`
           const { ts } = await entry.poster.postApprovalButtons(entry.threadTs, msg, paneId, [
             { label: 'Continue', key: 'Enter', style: 'primary' },
             { label: 'Cancel', key: 'Escape', style: 'danger' },
@@ -602,7 +624,22 @@ export class TranscriptMonitor {
           entry.approvalTs = ts
           return true
         } catch (err) {
-          console.error(`[transcript] notification prompt failed:`, err)
+          console.error(`[transcript] elicitation prompt failed:`, err)
+        }
+      }
+
+      // Idle prompt: Claude finished and is waiting for input
+      if (notifType === 'idle_prompt' && !toolName) {
+        try {
+          const msg = `:eyes: *${notifMessage || 'Claude is waiting for your input'}*`
+          const { ts } = await entry.poster.postApprovalButtons(entry.threadTs, msg, paneId, [
+            { label: 'Continue', key: 'Enter', style: 'primary' },
+            { label: 'Dismiss', key: 'Escape', style: 'danger' },
+          ])
+          entry.approvalTs = ts
+          return true
+        } catch (err) {
+          console.error(`[transcript] idle prompt failed:`, err)
         }
       }
     }

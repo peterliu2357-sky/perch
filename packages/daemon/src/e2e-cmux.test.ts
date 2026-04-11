@@ -44,7 +44,9 @@ const cmuxProvider: E2EProvider = {
     await wait()
 
     // Create test workspace and select it so cmux allocates a tty
-    await cmux(['new-workspace', '--name', TEST_WS_NAME])
+    const { stdout: newWsOut } = await cmux(['new-workspace'])
+    const newWsUuid = newWsOut.trim().replace(/^OK\s+/, '')
+    if (newWsUuid) await cmux(['rename-workspace', '--workspace', newWsUuid, TEST_WS_NAME])
     await wait(600)
     const { stdout: wsTemp } = await cmux(['list-workspaces'])
     const wsTempLine = wsTemp.split('\n').find(l => l.includes(TEST_WS_NAME))

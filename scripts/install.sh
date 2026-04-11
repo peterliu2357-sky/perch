@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPO="elitecoder/perch"
+REPO="peterliu2357-sky/perch"
 INSTALL_DIR="$HOME/.perch"
 
 info()  { printf "\033[0;36m%s\033[0m\n" "$*"; }

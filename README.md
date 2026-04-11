@@ -1,9 +1,9 @@
 # Perch: manage Claude Code from Slack
 
-[![GitHub Stars](https://img.shields.io/github/stars/elitecoder/perch?style=flat-square)](https://github.com/elitecoder/perch)
+[![GitHub Stars](https://img.shields.io/github/stars/peterliu2357-sky/perch?style=flat-square)](https://github.com/peterliu2357-sky/perch)
 [![Node.js 20+](https://img.shields.io/badge/node-20%2B-blue?style=flat-square)](https://nodejs.org/)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-green?style=flat-square)](./LICENSE)
-[![Open Issues](https://img.shields.io/github/issues/elitecoder/perch?style=flat-square)](https://github.com/elitecoder/perch/issues)
+[![Open Issues](https://img.shields.io/github/issues/peterliu2357-sky/perch?style=flat-square)](https://github.com/peterliu2357-sky/perch/issues)
 
 Launch, watch, and talk to Claude Code sessions from Slack — on any device.
 
@@ -16,7 +16,7 @@ Perch is a macOS daemon that connects Slack to your terminal multiplexer (tmux o
 **Install:**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/elitecoder/perch/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/peterliu2357-sky/perch/main/scripts/install.sh | bash
 ```
 
 ## Why Perch
@@ -37,7 +37,7 @@ Perch lets you **stay in the loop from anywhere Slack works**. Watch Claude thin
 
 ```bash
 # 1. Install
-curl -fsSL https://raw.githubusercontent.com/elitecoder/perch/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/peterliu2357-sky/perch/main/scripts/install.sh | bash
 
 # 2. Setup (creates Slack app, stores tokens, installs daemon)
 perch setup
@@ -169,7 +169,7 @@ Credentials are stored in macOS Keychain (service `dev.perch`), not on disk.
 
 ```bash
 # Install (or update — same command)
-curl -fsSL https://raw.githubusercontent.com/elitecoder/perch/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/peterliu2357-sky/perch/main/scripts/install.sh | bash
 
 # Uninstall
 perch uninstall
@@ -179,7 +179,7 @@ Requires Node.js 20+. Installs to `~/.perch`, links `perch` globally.
 
 ## Contributing
 
-Contributions welcome! Open an issue or PR at [github.com/elitecoder/perch](https://github.com/elitecoder/perch).
+Contributions welcome! Open an issue or PR at [github.com/peterliu2357-sky/perch](https://github.com/peterliu2357-sky/perch).
 
 ## License
 
